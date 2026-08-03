@@ -39,6 +39,7 @@ export default function VideoMeetComponent() {
   const connectionsRef = useRef({});
   const localVideoRef = useRef();
   const videoRef = useRef([]);
+  const candidateQueueRef = useRef({});
 
   // Stream toggles and details state
   const [videoAvailable, setVideoAvailable] = useState(true);
@@ -234,18 +235,24 @@ export default function VideoMeetComponent() {
     for (const id in connectionsRef.current) {
       if (id === socketIdRef.current) continue;
       
-      // Add current stream
-      connectionsRef.current[id].addStream(window.localStream);
-      connectionsRef.current[id]
-        .createOffer()
+      const pc = connectionsRef.current[id];
+      // Remove old tracks to avoid duplicate/inactive tracks
+      pc.getSenders().forEach((sender) => pc.removeTrack(sender));
+      // Add new tracks
+      if (window.localStream) {
+        window.localStream.getTracks().forEach((track) => {
+          pc.addTrack(track, window.localStream);
+        });
+      }
+      
+      pc.createOffer()
         .then((description) => {
-          connectionsRef.current[id]
-            .setLocalDescription(description)
+          pc.setLocalDescription(description)
             .then(() => {
               socketRef.current.emit(
                 "signal",
                 id,
-                JSON.stringify({ sdp: connectionsRef.current[id].localDescription })
+                JSON.stringify({ sdp: pc.localDescription })
               );
             })
             .catch((e) => console.log(e));
@@ -269,17 +276,24 @@ export default function VideoMeetComponent() {
         }
 
         for (const id in connectionsRef.current) {
-          connectionsRef.current[id].addStream(window.localStream);
-          connectionsRef.current[id]
-            .createOffer()
+          if (id === socketIdRef.current) continue;
+          
+          const pc = connectionsRef.current[id];
+          pc.getSenders().forEach((sender) => pc.removeTrack(sender));
+          if (window.localStream) {
+            window.localStream.getTracks().forEach((t) => {
+              pc.addTrack(t, window.localStream);
+            });
+          }
+          
+          pc.createOffer()
             .then((description) => {
-              connectionsRef.current[id]
-                .setLocalDescription(description)
+              pc.setLocalDescription(description)
                 .then(() => {
                   socketRef.current.emit(
                     "signal",
                     id,
-                    JSON.stringify({ sdp: connectionsRef.current[id].localDescription })
+                    JSON.stringify({ sdp: pc.localDescription })
                   );
                 })
                 .catch((e) => console.log(e));
@@ -343,14 +357,28 @@ export default function VideoMeetComponent() {
                 })
                 .catch((e) => console.log(e));
             }
+            
+            // Process any queued ICE candidates now that remote description is set
+            if (candidateQueueRef.current[fromId]) {
+              candidateQueueRef.current[fromId].forEach((candidate) => {
+                conn.addIceCandidate(candidate).catch((e) => console.log("Queued ICE error:", e));
+              });
+              delete candidateQueueRef.current[fromId];
+            }
           })
           .catch((e) => console.log(e));
       }
       if (signal.ice) {
-        if (conn.remoteDescription) {
+        const candidate = new RTCIceCandidate(signal.ice);
+        if (conn.remoteDescription && conn.remoteDescription.type) {
           conn
-            .addIceCandidate(new RTCIceCandidate(signal.ice))
+            .addIceCandidate(candidate)
             .catch((e) => console.log(e));
+        } else {
+          if (!candidateQueueRef.current[fromId]) {
+            candidateQueueRef.current[fromId] = [];
+          }
+          candidateQueueRef.current[fromId].push(candidate);
         }
       }
     }
@@ -427,11 +455,13 @@ export default function VideoMeetComponent() {
 
       socketRef.current.on("user-joined", (id, clients) => {
         clients.forEach((socketListId) => {
-          connectionsRef.current[socketListId] = new RTCPeerConnection(
-            peerConfigConnections
-          );
+          if (socketListId === socketIdRef.current) return;
+          if (connectionsRef.current[socketListId]) return;
 
-          connectionsRef.current[socketListId].onicecandidate = (event) => {
+          const pc = new RTCPeerConnection(peerConfigConnections);
+          connectionsRef.current[socketListId] = pc;
+
+          pc.onicecandidate = (event) => {
             if (event.candidate != null) {
               socketRef.current.emit(
                 "signal",
@@ -441,8 +471,8 @@ export default function VideoMeetComponent() {
             }
           };
 
-          connectionsRef.current[socketListId].onaddstream = (event) => {
-            const stream = event.stream;
+          pc.ontrack = (event) => {
+            const stream = event.streams[0] || new MediaStream([event.track]);
             const videoExists = videoRef.current.find(
               (v) => v.socketId === socketListId
             );
@@ -505,33 +535,38 @@ export default function VideoMeetComponent() {
             }
           };
 
-          if (window.localStream !== undefined && window.localStream !== null) {
-            connectionsRef.current[socketListId].addStream(window.localStream);
-          } else {
-            window.localStream = blackSilence();
-            connectionsRef.current[socketListId].addStream(window.localStream);
+          const localStream = window.localStream || blackSilence();
+          if (!window.localStream) {
+            window.localStream = localStream;
           }
+          localStream.getTracks().forEach((track) => {
+            pc.addTrack(track, localStream);
+          });
         });
 
         if (id === socketIdRef.current) {
           for (const id2 in connectionsRef.current) {
             if (id2 === socketIdRef.current) continue;
-            try {
-              connectionsRef.current[id2].addStream(window.localStream);
-            } catch {
-              // ignore
+            
+            const pc = connectionsRef.current[id2];
+            pc.getSenders().forEach((sender) => pc.removeTrack(sender));
+            const localStream = window.localStream || blackSilence();
+            if (!window.localStream) {
+              window.localStream = localStream;
             }
-            connectionsRef.current[id2]
-              .createOffer()
+            localStream.getTracks().forEach((track) => {
+              pc.addTrack(track, localStream);
+            });
+
+            pc.createOffer()
               .then((description) => {
-                connectionsRef.current[id2]
-                  .setLocalDescription(description)
+                pc.setLocalDescription(description)
                   .then(() => {
                     socketRef.current.emit(
                       "signal",
                       id2,
                       JSON.stringify({
-                        sdp: connectionsRef.current[id2].localDescription,
+                        sdp: pc.localDescription,
                       })
                     );
                   })
@@ -603,17 +638,22 @@ export default function VideoMeetComponent() {
     for (const id in connectionsRef.current) {
       if (id === socketIdRef.current) continue;
 
-      connectionsRef.current[id].addStream(window.localStream);
-      connectionsRef.current[id]
-        .createOffer()
+      const pc = connectionsRef.current[id];
+      pc.getSenders().forEach((sender) => pc.removeTrack(sender));
+      if (window.localStream) {
+        window.localStream.getTracks().forEach((track) => {
+          pc.addTrack(track, window.localStream);
+        });
+      }
+
+      pc.createOffer()
         .then((description) => {
-          connectionsRef.current[id]
-            .setLocalDescription(description)
+          pc.setLocalDescription(description)
             .then(() => {
               socketRef.current.emit(
                 "signal",
                 id,
-                JSON.stringify({ sdp: connectionsRef.current[id].localDescription })
+                JSON.stringify({ sdp: pc.localDescription })
               );
             })
             .catch((e) => console.log(e));

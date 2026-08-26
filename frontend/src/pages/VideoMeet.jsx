@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, useCallback, useContext } from "react";
+import {
+  startTransition,
+  useEffect,
+  useRef,
+  useState,
+  useCallback,
+  useContext,
+} from "react";
 import { useNavigate } from "react-router-dom";
 import TextField from "@mui/material/TextField";
 import Button from "@mui/material/Button";
@@ -21,7 +28,7 @@ import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import VideoCallIcon from "@mui/icons-material/VideoCall";
 import { AuthContext } from "../contexts/AuthContext";
 
-const server_url = import.meta.env.VITE_BACKEND_URL || "http://localhost:3000";
+const SERVER_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:3000";
 const peerConfigConnections = {
   iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
 };
@@ -62,7 +69,6 @@ export default function VideoMeetComponent() {
   // Pre-join & media loading states
   const [checkingMeeting, setCheckingMeeting] = useState(true);
   const [meetingExists, setMeetingExists] = useState(false);
-  const [localStreamReady, setLocalStreamReady] = useState(false);
   const [showLocalVideoPlaceholder, setShowLocalVideoPlaceholder] = useState(true);
   const [mediaError, setMediaError] = useState("");
   const [connectionStatus, setConnectionStatus] = useState("connecting"); // "connecting" | "connected" | "disconnected"
@@ -73,7 +79,6 @@ export default function VideoMeetComponent() {
   const reconnectAttemptRef = useRef(0);
 
   const roomCode = window.location.pathname.split("/").filter(Boolean).pop();
-  const meetingCode = meetingMeta?.code || roomCode;
   const displayName = userData?.name || userData?.email || guestName.trim() || "Guest";
 
   // Black/silent stream generators
@@ -104,7 +109,7 @@ export default function VideoMeetComponent() {
 
     // 1. Verify that the meeting exists in DB
     if (roomCode) {
-      fetch(`${server_url}/api/v1/users/meeting_exists/${roomCode}`)
+      fetch(`${SERVER_URL}/api/v1/users/meeting_exists/${roomCode}`)
         .then((res) => res.json())
         .then((data) => {
           if (active) {
@@ -168,7 +173,6 @@ export default function VideoMeetComponent() {
           if (localVideoRef.current) {
             localVideoRef.current.srcObject = stream;
           }
-          setLocalStreamReady(true);
           setShowLocalVideoPlaceholder(!wantsVideo);
         }
       } catch (err) {
@@ -203,7 +207,9 @@ export default function VideoMeetComponent() {
     if (videoTrack) {
       videoTrack.enabled = video && videoAvailable;
     }
-    setShowLocalVideoPlaceholder(!(video && videoAvailable));
+    startTransition(() => {
+      setShowLocalVideoPlaceholder(!(video && videoAvailable));
+    });
 
     // Toggle audio track
     const audioTrack = window.localStream.getAudioTracks()[0];
@@ -227,7 +233,6 @@ export default function VideoMeetComponent() {
       localVideoRef.current.srcObject = stream;
     }
 
-    setLocalStreamReady(true);
     setShowLocalVideoPlaceholder(false);
     setMediaError("");
 
@@ -269,7 +274,6 @@ export default function VideoMeetComponent() {
           if (localVideoRef.current) {
             localVideoRef.current.srcObject = window.localStream;
           }
-          setLocalStreamReady(false);
           setShowLocalVideoPlaceholder(true);
         } catch (e) {
           console.log(e);
@@ -306,7 +310,6 @@ export default function VideoMeetComponent() {
 
   const getUserMedia = useCallback(() => {
     if ((video && videoAvailable) || (audio && audioAvailable)) {
-      setLocalStreamReady(false);
       setShowLocalVideoPlaceholder(true);
 
       navigator.mediaDevices
@@ -314,7 +317,6 @@ export default function VideoMeetComponent() {
         .then(getUserMediaSuccess)
         .catch((e) => {
           console.error("getUserMedia failed:", e);
-          setLocalStreamReady(false);
           setShowLocalVideoPlaceholder(true);
         });
     } else {
@@ -325,7 +327,6 @@ export default function VideoMeetComponent() {
       } catch {
         // ignore
       }
-      setLocalStreamReady(false);
       setShowLocalVideoPlaceholder(true);
     }
   }, [audio, audioAvailable, video, videoAvailable]);
@@ -411,7 +412,7 @@ export default function VideoMeetComponent() {
 
   // Setup sockets and WebRTC connections
   const connectToSocketServer = () => {
-    socketRef.current = io.connect(server_url, {
+    socketRef.current = io.connect(SERVER_URL, {
       secure: false,
       reconnection: true,
       reconnectionAttempts: 10,
@@ -444,6 +445,12 @@ export default function VideoMeetComponent() {
       });
       
       socketRef.current.on("user-left", (id) => {
+        const peerConnection = connectionsRef.current[id];
+        if (peerConnection) {
+          peerConnection.close();
+          delete connectionsRef.current[id];
+        }
+
         setVideos((videos) => videos.filter((video) => video.socketId !== id));
         setLoadingVideos((prev) => {
           if (!prev[id]) return prev;
@@ -454,8 +461,17 @@ export default function VideoMeetComponent() {
       });
 
       socketRef.current.on("user-joined", (id, clients) => {
+        // Only the joiner (the socket whose id matches the join event payload)
+        // is responsible for initiating offers. Existing peers just create the
+        // connection and wait for the offer — this prevents both sides from
+        // trying to negotiate, which previously produced two parallel peer
+        // connections per pair and showed the same remote video twice.
+        const isNewJoiner = id === socketIdRef.current;
+
         clients.forEach((socketListId) => {
           if (socketListId === socketIdRef.current) return;
+          // Guard against creating a duplicate peer connection if the
+          // `user-joined` event fires more than once for the same peer.
           if (connectionsRef.current[socketListId]) return;
 
           const pc = new RTCPeerConnection(peerConfigConnections);
@@ -544,19 +560,14 @@ export default function VideoMeetComponent() {
           });
         });
 
-        if (id === socketIdRef.current) {
-          for (const id2 in connectionsRef.current) {
-            if (id2 === socketIdRef.current) continue;
-            
-            const pc = connectionsRef.current[id2];
-            pc.getSenders().forEach((sender) => pc.removeTrack(sender));
-            const localStream = window.localStream || blackSilence();
-            if (!window.localStream) {
-              window.localStream = localStream;
-            }
-            localStream.getTracks().forEach((track) => {
-              pc.addTrack(track, localStream);
-            });
+        // Only the new joiner creates offers for its existing peers.
+        // Existing peers wait for the offer to arrive via the `signal`
+        // channel and respond with an answer.
+        if (isNewJoiner) {
+          for (const peerId in connectionsRef.current) {
+            if (peerId === socketIdRef.current) continue;
+
+            const pc = connectionsRef.current[peerId];
 
             pc.createOffer()
               .then((description) => {
@@ -564,10 +575,8 @@ export default function VideoMeetComponent() {
                   .then(() => {
                     socketRef.current.emit(
                       "signal",
-                      id2,
-                      JSON.stringify({
-                        sdp: pc.localDescription,
-                      })
+                      peerId,
+                      JSON.stringify({ sdp: pc.localDescription })
                     );
                   })
                   .catch((e) => console.log(e));

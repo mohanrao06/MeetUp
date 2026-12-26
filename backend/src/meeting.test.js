@@ -4,7 +4,7 @@ import { validCode, saveMeetingActivity } from "./services/meeting.service.js";
 import { Meeting } from "./models/meeting.model.js";
 import { requireAuth } from "./middlewares/auth.middleware.js";
 import { presentMeeting } from "./presenters/meeting.presenter.js";
-import { register, login } from "./controllers/userController.js";
+import { register, login, googleLogin } from "./controllers/userController.js";
 
 test("meeting links accept existing and new IDs but reject routes and malformed inputs", () => {
   for (const code of ["XYZabc123", "734d33ad-18bc-401e"])
@@ -66,4 +66,11 @@ test("invalid input never reaches the database", async () => {
   await assert.rejects(saveMeetingActivity({}, { meeting_code: {} }), {
     statusCode: 400,
   });
+});
+
+test("malformed Google credentials are rejected before account lookup", async () => {
+  const res = { status: (code) => ({ json: () => code }) };
+  for (const credential of ["", "invalid", {}, null]) {
+    assert.equal(await googleLogin({ body: { credential } }, res), 401);
+  }
 });

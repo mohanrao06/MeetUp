@@ -3,7 +3,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import { AuthContext } from "../contexts/AuthContext";
 import api from "../services/apiClient";
 import Navbar from "../components/Navbar";
-const client_id = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+const client_id =
+  import.meta.env.VITE_GOOGLE_CLIENT_ID ??
+  "326454314681-os0mum633mieogm810e6hvkmvvgstpg3.apps.googleusercontent.com";
 export default function Auth() {
   const [query] = useSearchParams();
   const create = query.has("new");

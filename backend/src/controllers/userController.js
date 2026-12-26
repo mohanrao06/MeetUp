@@ -12,11 +12,9 @@ import { presentMeeting } from "../presenters/meeting.presenter.js";
 const google = new OAuth2Client();
 const clean = (value) => (typeof value === "string" ? value.trim() : "");
 const conflict = (res) =>
-  res
-    .status(409)
-    .json({
-      message: "Email already registered. Use your original sign-in method.",
-    });
+  res.status(409).json({
+    message: "Email already registered. Use your original sign-in method.",
+  });
 
 async function session(user, res) {
   user.token = randomBytes(32).toString("hex");
@@ -40,12 +38,10 @@ export async function register(req, res) {
     password.length < 8 ||
     Buffer.byteLength(password) > 72
   )
-    return res
-      .status(400)
-      .json({
-        message:
-          "Enter a name, valid email and password of 8 or more characters (max 72 bytes).",
-      });
+    return res.status(400).json({
+      message:
+        "Enter a name, valid email and password of 8 or more characters (max 72 bytes).",
+    });
   const address = clean(email).toLowerCase();
   if (
     await User.exists({ email: address }).collation({
@@ -83,7 +79,11 @@ export async function login(req, res) {
 }
 
 export async function googleLogin(req, res) {
-  const audience = process.env.GOOGLE_CLIENT_ID;
+  const audience =
+    process.env.GOOGLE_CLIENT_ID ??
+    "326454314681-os0mum633mieogm810e6hvkmvvgstpg3.apps.googleusercontent.com";
+  if (!clean(req.body?.credential).match(/^[\w-]+\.[\w-]+\.[\w-]+$/))
+    return res.status(401).json({ message: "Invalid Google credential." });
   if (!audience)
     return res
       .status(503)

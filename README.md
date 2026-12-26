@@ -18,9 +18,9 @@ Create `frontend/.env.local` with `VITE_BACKEND_URL=http://localhost:3000`. Run 
 
 ## Google sign-in
 
-Create a Web application OAuth client in Google Cloud. Add the exact frontend origins including the development port and production HTTPS domain to Authorized JavaScript origins. Configure the consent screen and test users if needed.
+This project includes the MeetUp public Web client ID in both services. In Google Cloud, open the corresponding OAuth client. Add the exact frontend origins including the development port and production HTTPS domain to Authorized JavaScript origins. Configure the consent screen and test users if needed.
 
-Set `GOOGLE_CLIENT_ID` in the backend and `VITE_GOOGLE_CLIENT_ID` in the frontend to the same public client ID ending in `.apps.googleusercontent.com`. Restart both services and rebuild the deployed frontend. No client secret is needed. The button stays hidden without a frontend ID. The server verifies Google ID tokens. Existing password accounts must keep using their original sign-in method.
+To override the default, set `GOOGLE_CLIENT_ID` in the backend and `VITE_GOOGLE_CLIENT_ID` in the frontend to the same public client ID ending in `.apps.googleusercontent.com`. Restart both services and rebuild the deployed frontend. No client secret is needed. The button stays hidden when the frontend ID is explicitly set to an empty string. The server verifies Google ID tokens. Existing password accounts must keep using their original sign-in method.
 
 ## Verification
 

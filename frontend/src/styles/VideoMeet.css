@@ -1118,3 +1118,129 @@
     max-width: 39vw;
   }
 }
+.peopleCount {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 24px;
+  background: #25324a;
+}
+.reactionPicker,
+.reactionFeed {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 32;
+}
+.reactionPicker {
+  display: flex;
+  bottom: 78px;
+  gap: 2px;
+  padding: 8px;
+  border: 1px solid #43516b;
+  border-radius: 30px;
+  background: #1c2943;
+  box-shadow: 0 8px 24px #0004;
+}
+.reactionPicker button {
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  font-size: 24px;
+  width: min(14vw, 44px);
+  height: 44px;
+}
+.reactionPicker button:hover {
+  background: #41516e;
+  transform: translateY(-3px);
+}
+.reactionFeed {
+  pointer-events: none;
+  bottom: 146px;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+.reactionFeed div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 30px;
+  background: #141f39eb;
+  box-shadow: 0 8px 20px #0003;
+  padding: 6px 18px;
+  max-width: 70vw;
+  overflow-wrap: anywhere;
+}
+.reactionFeed span {
+  font-size: 27px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reactionFeed div {
+    animation: floatReaction 3.2s ease-out both;
+  }
+}
+@keyframes floatReaction {
+  0% {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+  12%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-32px);
+  }
+}
+.endPrompt {
+  padding: 26px;
+  max-width: 390px;
+  color: #182445;
+}
+.endPrompt p {
+  margin: 12px 0 18px;
+  color: #5a6881;
+}
+.endPrompt button {
+  border: 0;
+  border-radius: 12px;
+  background: #eef1fa;
+  color: #1b2848;
+  font-weight: 600;
+  min-height: 46px;
+  width: 100%;
+  margin-top: 8px;
+}
+.endPrompt button:first-of-type {
+  background: #c42a44;
+  color: white;
+}
+@media (max-width: 560px) {
+  .meetTopbarRight .connectionPill span:not(.connectionSpinner) {
+    display: none;
+  }
+  .meetTopbarRight .connectionPill {
+    padding: 6px;
+  }
+  .meetTopbar {
+    padding: 0 10px;
+  }
+  .controlBar {
+    gap: 5px;
+  }
+  .conferenceCode,
+  .lobbyCodeText {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .controlButton,
+  .controlButton.leaveCallBtn {
+    width: clamp(38px, 12vw, 46px) !important;
+    height: clamp(38px, 12vw, 46px) !important;
+  }
+}

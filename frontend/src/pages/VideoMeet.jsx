@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, useContext } from "react";
-import { useNavigate } from "react-router-dom";
+import { Smile, Users } from "lucide-react";
+import { preferences } from "../services/preferences";
+import Dialog from "@mui/material/Dialog";
 import TextField from "@mui/material/TextField";
 import Button from "@mui/material/Button";
 import io from "socket.io-client";
@@ -29,16 +31,21 @@ const peerConfigConnections = {
 import {
   meetingExists as checkRoom,
   saveMeetingToHistory,
+  endMeeting,
 } from "../services/meetingApi";
-import { useParams } from "react-router-dom";
 
 export default function VideoMeetComponent() {
-  const { url } = useParams();
+  const url = location.pathname.split("/")[1];
   return <Call key={url} roomCode={url} />;
 }
 
 function Call({ roomCode }) {
-  const navigate = useNavigate();
+  const [prefs] = useState(preferences);
+  const [picker, setPicker] = useState(false);
+  const [reactions, setReactions] = useState([]);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [ended, setEnded] = useState(false);
   const { user: userData, token } = useContext(AuthContext);
   const socketRef = useRef(null);
   const peers = useRef(new Map());
@@ -104,15 +111,17 @@ function Call({ roomCode }) {
               partial.flatMap((result) => result.value?.getTracks() || []),
             );
           });
-        if (!active) {
+        if (!active || current.closed) {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
         current.video = stream.getVideoTracks()[0];
         current.audio = stream.getAudioTracks()[0];
+        if (current.video) current.video.enabled = prefs.camera;
+        if (current.audio) current.audio.enabled = prefs.mic;
         setPreview(stream);
-        setVideo(Boolean(current.video));
-        setAudio(Boolean(current.audio));
+        setVideo(Boolean(current.video?.enabled));
+        setAudio(Boolean(current.audio?.enabled));
         if (!current.video || !current.audio)
           setMediaError(
             "Camera or microphone unavailable. You can still join.",
@@ -137,7 +146,7 @@ function Call({ roomCode }) {
       for (const track of [current.screen, current.audio, current.video])
         track?.stop();
     };
-  }, [roomCode]);
+  }, [roomCode, prefs]);
 
   useEffect(() => {
     if (!displayName) return;
@@ -152,7 +161,7 @@ function Call({ roomCode }) {
     socket.on("connect", () => {
       setMessages([]);
       setNewMessages(0);
-      socket.emit("join-call", roomCode, displayName);
+      socket.emit("join-call", roomCode, displayName, token);
     });
     socket.on("connect_error", () => setConnectionStatus("disconnected"));
     socket.on("disconnect", () => {
@@ -160,7 +169,38 @@ function Call({ roomCode }) {
       publish();
       setConnectionStatus("disconnected");
     });
+    const timers = new Set();
+    socket.on("reaction", ({ emoji, name }) => {
+      if (!prefs.reactions) return;
+      const reaction = { emoji, name, id: crypto.randomUUID() };
+      setReactions((items) => [...items.slice(-3), reaction]);
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        setReactions((items) => items.filter((item) => item !== reaction));
+      }, 3200);
+      timers.add(timer);
+    });
+    socket.on("meeting-ended", () => {
+      devices.current.closed = true;
+      setEnded(true);
+      setName("");
+      reset();
+      for (const track of [
+        devices.current.video,
+        devices.current.audio,
+        devices.current.screen,
+      ])
+        track?.stop();
+    });
     socket.on("join-denied", () => {
+      setMeetingExists(false);
+      devices.current.closed = true;
+      for (const track of [
+        devices.current.video,
+        devices.current.audio,
+        devices.current.screen,
+      ])
+        track?.stop();
       setJoinError("That meeting does not exist.");
       setName("");
     });
@@ -264,11 +304,12 @@ function Call({ roomCode }) {
       }
     });
     return () => {
+      timers.forEach(clearTimeout);
       socket.removeAllListeners();
       socket.disconnect();
       reset();
     };
-  }, [displayName, roomCode, token]);
+  }, [displayName, roomCode, token, prefs]);
 
   function joinMeeting() {
     const name = userData?.name || userData?.email || guestName.trim();
@@ -326,7 +367,19 @@ function Call({ roomCode }) {
     socketRef.current.emit("chat-message", message);
     setMessage("");
   }
-  const handleEndCall = () => navigate("/");
+  const handleEndCall = () =>
+    meetingMeta.host ? setConfirmEnd(true) : location.replace("/");
+  async function finish() {
+    setEnding(true);
+    try {
+      await endMeeting(token, roomCode);
+      location.replace("/home");
+    } catch {
+      setEnding(false);
+      setConfirmEnd(false);
+      setMediaError("Could not end the meeting. Please try again.");
+    }
+  }
   function toggleChat() {
     chatOpen.current = !showModel;
     setModel(!showModel);
@@ -336,6 +389,18 @@ function Call({ roomCode }) {
   // ==========================================
   // LOBBY (GREEN ROOM) SCREEN RENDER
   // ==========================================
+  if (ended)
+    return (
+      <main className="preferences">
+        <section className="card">
+          <h1>Meeting ended</h1>
+          <p>The host closed this room. This invite is no longer active.</p>
+          <a className="btn" href="/">
+            Back to Home
+          </a>
+        </section>
+      </main>
+    );
   if (!isJoined) {
     return (
       <div className="lobbyPage">
@@ -486,7 +551,7 @@ function Call({ roomCode }) {
                 </p>
                 <Button
                   variant="outlined"
-                  onClick={() => navigate("/")}
+                  onClick={() => location.replace("/")}
                   className="backBtn"
                 >
                   Back to home
@@ -525,10 +590,16 @@ function Call({ roomCode }) {
             {meetingMeta?.meeting_title || "Group Call"}
           </span>
           <span className="divider">|</span>
-          <span className="meetCode">{roomCode}</span>
+          <span className="meetCode">
+            {meetingMeta.host ? "Host" : "Participant"}
+          </span>
         </div>
 
         <div className="meetTopbarRight">
+          <span className="peopleCount" title="People in this call">
+            <Users size={16} />
+            {videos.length + 1}
+          </span>
           <IconButton
             aria-label="Copy meeting link"
             onClick={copyInvite}
@@ -710,6 +781,32 @@ function Call({ roomCode }) {
         </div>
 
         {/* Bottom Control Bar */}
+        <div className="reactionFeed" aria-live="polite">
+          {reactions.map((r) => (
+            <div key={r.id}>
+              <span>{r.emoji}</span> {r.name}
+            </div>
+          ))}
+        </div>
+        <Dialog
+          open={confirmEnd}
+          onClose={() => setConfirmEnd(false)}
+          aria-labelledby="endTitle"
+        >
+          <div className="endPrompt">
+            <h2 id="endTitle">End meeting for everyone?</h2>
+            <p>
+              Everyone will leave the call and this invite will expire
+              permanently.
+            </p>
+            <button disabled={ending} onClick={finish}>
+              End for everyone
+            </button>
+            <button disabled={ending} onClick={() => setConfirmEnd(false)}>
+              Cancel
+            </button>
+          </div>
+        </Dialog>
         <div className="btn-container">
           <div className="controlBar" role="toolbar" aria-label="Call controls">
             <Tooltip title={video ? "Turn camera off" : "Turn camera on"}>
@@ -747,6 +844,31 @@ function Call({ roomCode }) {
               </Tooltip>
             )}
 
+            <div className="reactionAnchor">
+              {picker && (
+                <div className="reactionPicker">
+                  {["👍", "❤️", "😂", "👏", "🎉", "🤔"].map((emoji) => (
+                    <button
+                      key={emoji}
+                      onClick={() => {
+                        socketRef.current?.emit("reaction", emoji);
+                        setPicker(false);
+                      }}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <IconButton
+                aria-label="Reactions"
+                aria-expanded={picker}
+                className="controlButton"
+                onClick={() => setPicker(!picker)}
+              >
+                <Smile />
+              </IconButton>
+            </div>
             <Tooltip title="Chat">
               <Badge
                 badgeContent={newMessages}
@@ -765,11 +887,11 @@ function Call({ roomCode }) {
               </Badge>
             </Tooltip>
 
-            <Tooltip title="Leave call">
+            <Tooltip title={meetingMeta.host ? "End meeting" : "Leave call"}>
               <IconButton
                 onClick={handleEndCall}
                 className="controlButton leaveCallBtn"
-                aria-label="Leave call"
+                aria-label={meetingMeta.host ? "End meeting" : "Leave call"}
               >
                 <CallEndIcon />
               </IconButton>

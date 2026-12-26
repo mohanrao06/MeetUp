@@ -26,13 +26,10 @@ app.use(
   "/api/v1/users",
   (_req, res, next) => {
     if (ready()) return next();
-    res
-      .set("Retry-After", "15")
-      .status(503)
-      .json({
-        message:
-          "MeetUp cannot connect to its database. Please try again shortly.",
-      });
+    res.set("Retry-After", "15").status(503).json({
+      message:
+        "MeetUp cannot connect to its database. Please try again shortly.",
+    });
   },
   router,
 );
@@ -69,7 +66,7 @@ async function connectDatabase() {
   }
 }
 
-connectToSocket(server);
+app.locals.io = connectToSocket(server);
 server.listen(Number(process.env.PORT || 3000), () => {
   console.log("Server listening on port", server.address().port);
   connectDatabase();

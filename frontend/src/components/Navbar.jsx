@@ -1,33 +1,48 @@
-import { Link, NavLink } from "react-router-dom";
 import { useContext } from "react";
-import { Video, LogOut } from "lucide-react";
+import { Video, LogOut, Settings } from "lucide-react";
 import { AuthContext } from "../contexts/AuthContext";
 export default function Navbar() {
   const { token, signOut, user } = useContext(AuthContext);
   return (
     <header>
       <nav>
-        <Link className="brand" to="/">
+        <a className="brand" href="/landing">
           <i>
             <Video size={22} />
           </i>
           MeetUp
-        </Link>
+        </a>
         {token ? (
           <>
-            <NavLink to="/">Home</NavLink>
-            <NavLink to="/history">History</NavLink>
-            <button className="soft" title={user?.email} onClick={signOut}>
+            {["Home", "History", "Settings"].map((label) => {
+              const href = "/" + label.toLowerCase();
+              return (
+                <a
+                  key={label}
+                  href={href}
+                  aria-label={label}
+                  className={location.pathname === href ? "active" : ""}
+                >
+                  {label === "Settings" ? <Settings size={21} /> : label}
+                </a>
+              );
+            })}
+            <button
+              aria-label="Sign out"
+              className="soft"
+              title={user?.email}
+              onClick={signOut}
+            >
               <LogOut size={17} />
               Sign out
             </button>
           </>
         ) : (
           <>
-            <Link to="/auth">Login</Link>
-            <Link className="btn" to="/auth?new">
+            <a href="/auth">Login</a>
+            <a className="btn" href="/auth?new">
               Register
-            </Link>
+            </a>
           </>
         )}
       </nav>

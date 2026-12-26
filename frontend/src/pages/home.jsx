@@ -1,27 +1,26 @@
 import { useState, useContext } from "react";
-import { useNavigate } from "react-router-dom";
+
 import { Video, Link2 } from "lucide-react";
 import Navbar from "../components/Navbar";
 import Join from "../components/Join";
 import { AuthContext } from "../contexts/AuthContext";
-import { saveMeetingToHistory } from "../services/meetingApi";
+import { createMeeting } from "../services/meetingApi";
 import { Meetings } from "./history";
 export default function Home() {
   const { user, token } = useContext(AuthContext);
-  const navigate = useNavigate();
+
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function create(e) {
     e.preventDefault();
-    const code = crypto.randomUUID().slice(0, 18);
+
     setBusy(true);
     try {
-      await saveMeetingToHistory(
+      const code = await createMeeting(
         token,
-        code,
         e.target.elements.title.value.trim() || "Quick meeting",
       );
-      navigate("/" + code);
+      location.assign("/" + code);
     } catch {
       setError("Couldn’t create this meeting. Try again.");
       setBusy(false);
@@ -31,8 +30,17 @@ export default function Home() {
     <>
       <Navbar />
       <main>
-        <h1>Hello, {user?.name?.split(" ")[0]}</h1>
-        <p>Start a new room or join an existing meeting.</p>
+        <div className="welcome">
+          <span className="eyebrow">
+            {new Date().toLocaleDateString(undefined, {
+              weekday: "long",
+              month: "long",
+              day: "numeric",
+            })}
+          </span>
+          <h1>Hello, {user?.name?.split(" ")[0]}</h1>
+          <p>Start a new room or join an existing meeting.</p>
+        </div>
         <div className="columns">
           <section className="card">
             <h2>
@@ -44,8 +52,13 @@ export default function Home() {
                 <input
                   aria-label="Meeting name"
                   name="title"
+                  defaultValue={
+                    new URLSearchParams(location.search)
+                      .get("title")
+                      ?.slice(0, 100) || ""
+                  }
                   maxLength={100}
-                  placeholder="Meeting name (optional)"
+                  placeholder="Meeting name"
                 />
                 <button disabled={busy}>Create</button>
               </div>

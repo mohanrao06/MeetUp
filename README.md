@@ -33,3 +33,9 @@ For the two-browser regression test, install Chrome, put mongod on PATH and run 
 Use HTTPS for both origins and forward Socket.IO traffic including WebSocket upgrades. Set the deployed URLs before building. Run one backend instance because chat and room membership are held in memory. The last 100 messages remain available until the last participant leaves. History contains one entry per account and room. Sessions expire after seven days and signing in again replaces the previous session.
 
 Calls currently use STUN. Some restrictive networks need a TURN relay. Test real devices and networks before public rollout. Use rate limiting at the reverse proxy and keep MongoDB credentials private.
+
+## Room lifecycle
+
+The landing page, authentication, home, settings, history and calls are separate HTML entry points. Vercel maps the friendly paths to those pages. Device preferences stay in the current browser.
+
+Only the server issues room IDs. Unused invites expire after 30 minutes. Active rooms renew while people are connected. When the last connection drops, there is a two-minute reconnect window. The host can end the meeting immediately for everyone from the call or History. Ending retires the invite permanently. Start new reuses the title and issues a fresh ID. History from before host tracking is read-only. Reactions are ephemeral and scoped to the call.

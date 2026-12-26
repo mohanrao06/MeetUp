@@ -3,6 +3,7 @@ import bcrypt from "bcrypt";
 import { randomBytes } from "node:crypto";
 import { User } from "../models/User.model.js";
 import {
+  createRoom,
   getMeetingHistory,
   saveMeetingActivity,
   meetingExists as exists,
@@ -118,13 +119,17 @@ export async function googleLogin(req, res) {
   return session(user, res);
 }
 
+export async function createMeeting(req, res) {
+  const meeting = await createRoom(req.user, req.body?.meeting_title);
+  res.status(201).json({ meeting: presentMeeting(meeting) });
+}
 export async function addToActivity(req, res) {
   const meeting = await saveMeetingActivity(req.user, req.body ?? {});
   res.json({ meeting: presentMeeting(meeting) });
 }
 export async function getAllActivity(req, res) {
   res.json({
-    meetings: (await getMeetingHistory(req.user._id)).map(presentMeeting),
+    meetings: await getMeetingHistory(req.user._id),
   });
 }
 export async function meetingExists(req, res) {

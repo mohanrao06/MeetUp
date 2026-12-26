@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+
 import { AuthContext } from "../contexts/AuthContext";
 import api from "../services/apiClient";
 import Navbar from "../components/Navbar";
@@ -16,7 +16,7 @@ function authError(err) {
   return "MeetUp is temporarily unavailable. Please try again shortly.";
 }
 export default function Auth() {
-  const [query] = useSearchParams();
+  const query = new URLSearchParams(location.search);
   const create = query.has("new");
   const { signIn } = useContext(AuthContext);
   const box = useRef(null);
@@ -122,14 +122,11 @@ export default function Auth() {
               {busy ? "Please wait…" : create ? "Create account" : "Sign in"}
             </button>
           </form>
-          <Link
-            onClick={() => setError("")}
-            to={create ? "/auth" : "/auth?new"}
-          >
+          <a onClick={() => setError("")} href={create ? "/auth" : "/auth?new"}>
             {create
               ? "Already registered? Sign in"
               : "New here? Create an account"}
-          </Link>
+          </a>
         </section>
       </main>
     </>

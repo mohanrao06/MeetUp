@@ -32,3 +32,17 @@ export const meetingExists = async (meetingCode) => {
   );
   return Boolean(response.data?.exists);
 };
+export async function createMeeting(token, title) {
+  const { data } = await apiClient.post(
+    "/rooms",
+    { meeting_title: title },
+    authHeaders(token),
+  );
+  return data.meeting.meeting_code;
+}
+export const endMeeting = (token, code) =>
+  apiClient.post(
+    "/rooms/" + encodeURIComponent(code) + "/end",
+    {},
+    authHeaders(token),
+  );

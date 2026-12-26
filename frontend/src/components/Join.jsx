@@ -1,8 +1,6 @@
-import { useNavigate } from "react-router-dom";
 import { Link2, ArrowRight } from "lucide-react";
 import { useState } from "react";
 export default function Join() {
-  const navigate = useNavigate();
   const [error, setError] = useState("");
   function join(e) {
     e.preventDefault();
@@ -14,9 +12,9 @@ export default function Join() {
     } catch {
       /* plain code */
     }
-    if (!/^(?!auth$|landing$|history$|home$)[\w-]{3,64}$/i.test(code))
+    if (!/^(?!auth$|landing$|history$|home$|settings$)[\w-]{3,64}$/i.test(code))
       return setError("Enter a meeting code or a MeetUp link from this site.");
-    navigate("/" + code);
+    location.assign("/" + code);
   }
   return (
     <form onSubmit={join}>

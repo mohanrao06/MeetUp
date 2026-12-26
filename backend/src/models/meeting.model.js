@@ -7,6 +7,9 @@ const meetingSchema = new Schema(
     // still find the shared meeting by code.
     user_id: { type: Schema.Types.ObjectId, ref: "User", required: true },
     meetingCode: { type: String, required: true },
+    host: Boolean,
+    openUntil: Date,
+    endedAt: Date,
     meetingTitle: { type: String, required: true },
     createdByName: { type: String, required: true },
     createdByEmail: { type: String, required: true },
@@ -20,5 +23,9 @@ const meetingSchema = new Schema(
 
 meetingSchema.index({ user_id: 1, meetingCode: 1 }, { unique: true });
 
+meetingSchema.index(
+  { meetingCode: 1 },
+  { unique: true, partialFilterExpression: { host: true } },
+);
 const Meeting = model("Meeting", meetingSchema);
 export { Meeting };

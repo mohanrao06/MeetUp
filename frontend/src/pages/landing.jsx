@@ -1,6 +1,6 @@
 import Navbar from "../components/Navbar";
 import Join from "../components/Join";
-import { Link } from "react-router-dom";
+
 import {
   MonitorUp,
   Mic,
@@ -78,10 +78,10 @@ export default function Landing() {
               screen sharing, real-time chat, and seamless collaboration — all
               from your browser.
             </p>
-            <Link className="btn" to="/auth?new">
+            <a className="btn" href="/auth?new">
               <Video size={20} />
               Start meeting
-            </Link>
+            </a>
             <h3>Join meeting</h3>
             <Join />
           </div>
@@ -101,6 +101,9 @@ export default function Landing() {
                 </div>
               ))}
             </div>
+            <div className="demoReaction" aria-hidden="true">
+              👏
+            </div>
             <div className="controls">
               <Mic />
               <Video />
@@ -115,7 +118,7 @@ export default function Landing() {
             [
               MessageCircle,
               "Real-time chat",
-              "Send notes and links during the call.",
+              "Send notes, links and emoji reactions during the call.",
             ],
             [History, "Meeting history", "Sign in to find your recent rooms."],
           ].map(([Icon, title, copy]) => (

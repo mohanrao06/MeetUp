@@ -178,13 +178,30 @@ try {
   await b.click("[aria-label='Leave call']");
   await a.waitForSelector(".remoteTile", { state: "detached" });
   await guest();
-  await a.click("[aria-label='Leave call']");
+  await b.click("[aria-label='Reactions']");
+  await b.getByRole("button", { name: "👏" }).click();
+  await a.waitForSelector(".reactionFeed div");
+  await a.click("[aria-label='End meeting']");
+  await a.getByRole("button", { name: "End for everyone" }).click();
+  await b.getByText("Meeting ended", { exact: true }).waitFor();
+  await b.goto(base + "auth?new");
+  await b.fill("[name=name]", "Bob");
+  await b.fill("[name=email]", "bob" + Date.now() + "@example.com");
+  await b.fill("[name=password]", "test-Example243");
+  await b.click("form button");
+  await b.fill("[name=code]", room.split("/").pop());
+  await b.click(".columns section:nth-child(2) button");
+  await b.waitForSelector(".meetingInvalidState");
+  assert.equal(await b.locator(".joinButton").count(), 0);
+  await b.goto(room);
+  await b.waitForSelector(".meetingInvalidState");
   await a.click("a[href='/history']");
   await a.waitForSelector("article");
   assert.equal(await a.locator("article b").innerText(), "Weekly sync");
   assert.equal(await a.locator("article").count(), 1);
   await a.setViewportSize({ width: 320, height: 700 });
   await check(a, "history");
+  assert.equal(await a.locator("article .statusEnded").count(), 1);
   await a.click("nav button");
   await a.waitForURL(base + "auth");
   await a.goto(base + "history");
@@ -193,6 +210,42 @@ try {
   await a.click("form button");
   await a.waitForSelector("article");
   await check(a, "home");
+  await a.click("a[href='/settings']");
+  await a.getByRole("switch", { name: "Microphone on" }).click();
+  await a.reload();
+  await a.waitForSelector("[role=switch][aria-checked=false]");
+  await check(a, "settings");
+  await a.click("a[href='/history']");
+  await a.getByText("Start new").click();
+  assert.equal(await a.inputValue("[name=title]"), "Weekly sync");
+  await a.click(".columns button");
+  await a.waitForSelector(".joinButton");
+  assert.notEqual(a.url(), room);
+  await a.waitForSelector(".lobby-video");
+  await a.waitForSelector("[aria-label='Unmute microphone']");
+  await b.goto(a.url());
+  await b.click(".joinButton");
+  await b.waitForSelector("[aria-label='Leave call']");
+  const endpoint =
+    "http://127.0.0.1:3198/api/v1/users/rooms/" +
+    a.url().split("/").pop() +
+    "/end";
+  const auth = await b.evaluate(
+    () => JSON.parse(localStorage.getItem("meetup.session")).token,
+  );
+  const denied = await fetch(endpoint, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + auth },
+  });
+  assert.equal(denied.status, 403);
+  await a.click(".joinButton");
+  await a.click("[aria-label='End meeting']");
+  await a.getByRole("button", { name: "End for everyone" }).click();
+  await b.getByText("Meeting ended", { exact: true }).waitFor();
+  await b.goto(base + "history");
+  await b.waitForSelector("article .statusEnded");
+  assert.equal(await b.locator("article").count(), 1);
+
   assert.equal(errors.length, 0);
   console.log("PASS");
 } finally {

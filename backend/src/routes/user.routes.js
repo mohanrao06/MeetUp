@@ -1,5 +1,7 @@
+import { endRoom } from "../services/meeting.service.js";
 import { Router } from "express";
 import {
+  createMeeting,
   register,
   login,
   addToActivity,
@@ -12,6 +14,8 @@ import { requireAuth } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
+router.post("/rooms", requireAuth, createMeeting);
+router.post("/rooms/:code/end", requireAuth, endRoom);
 router.route("/login").post(login);
 router.route("/register").post(register);
 router.route("/add_to_activity").post(requireAuth, addToActivity);

@@ -4,7 +4,9 @@ import { validCode } from "../services/meeting.service.js";
 
 export function connectToSocket(server) {
   const io = new Server(server, {
-    cors: { origin: process.env.FRONTEND_URL || "*" },
+    cors: {
+      origin: process.env.FRONTEND_URL?.trim().replace(/\/+$/, "") || "*",
+    },
     maxHttpBufferSize: 128000,
   });
   const chats = new Map();

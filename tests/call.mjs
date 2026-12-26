@@ -46,7 +46,7 @@ try {
       "5198",
       "--strictPort",
     ],
-    { VITE_BACKEND_URL: "http://127.0.0.1:3198" },
+    { VITE_BACKEND_URL: "http://127.0.0.1:3198", VITE_GOOGLE_CLIENT_ID: "" },
     "frontend",
   );
   browser = await chromium.launch({
@@ -114,7 +114,8 @@ try {
   for (let i = 0; i < 60; i++) {
     try {
       await fetch(base);
-      await fetch("http://127.0.0.1:3198/");
+      if (!(await fetch("http://127.0.0.1:3198/")).ok)
+        throw new Error("Database unavailable");
       break;
     } catch {
       await sleep(500);

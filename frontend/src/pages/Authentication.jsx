@@ -6,6 +6,15 @@ import Navbar from "../components/Navbar";
 const client_id =
   import.meta.env.VITE_GOOGLE_CLIENT_ID ??
   "326454314681-os0mum633mieogm810e6hvkmvvgstpg3.apps.googleusercontent.com";
+const authOptions = { timeout: 90000 };
+function authError(err) {
+  if (err.response?.data?.message) return err.response.data.message;
+  if (err.code === "ECONNABORTED")
+    return "MeetUp took too long to respond. Please try again.";
+  if (!err.response)
+    return "Cannot reach the MeetUp server. Check your connection and try again.";
+  return "MeetUp is temporarily unavailable. Please try again shortly.";
+}
 export default function Auth() {
   const [query] = useSearchParams();
   const create = query.has("new");
@@ -26,11 +35,16 @@ export default function Auth() {
         callback: async ({ credential }) => {
           if (!active) return;
           setBusy(true);
+          setError("");
           try {
-            const result = await api.post("/google", { credential });
+            const result = await api.post(
+              "/google",
+              { credential },
+              authOptions,
+            );
             if (active) signIn(result.data);
           } catch (err) {
-            setError(err.response?.data?.message || "Google sign-in failed.");
+            setError(authError(err));
             setBusy(false);
           }
         },
@@ -56,12 +70,10 @@ export default function Auth() {
     setBusy(true);
     setError("");
     try {
-      if (create) await api.post("/register", data);
-      signIn((await api.post("/login", data)).data);
+      if (create) await api.post("/register", data, authOptions);
+      signIn((await api.post("/login", data, authOptions)).data);
     } catch (err) {
-      setError(
-        err.response?.data?.message || "Cannot reach MeetUp. Please try again.",
-      );
+      setError(authError(err));
       setBusy(false);
     }
   }

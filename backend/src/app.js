@@ -9,29 +9,33 @@ import router from "./routes/user.routes.js";
 const app = express();
 const server = createServer(app);
 
-// Mount CORS once, with permissive defaults that match the local dev setup.
-// Tighten `origin` for production deployments.
-app.use(
-  cors({
-    origin: process.env.FRONTEND_URL || true,
-    credentials: true,
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-  }),
-);
+const origin = process.env.FRONTEND_URL?.trim().replace(/\/+$/, "");
+app.use(cors({ origin: origin || true, methods: ["GET", "POST", "OPTIONS"] }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-app.use("/api/v1/users", router);
-
+const ready = () => mongoose.connection.readyState === 1;
 app.get("/", (_req, res) => {
-  res.json({
-    status: "ok",
+  res.status(ready() ? 200 : 503).json({
     service: "MeetUp backend",
+    status: ready() ? "ok" : "database unavailable",
     timestamp: new Date().toISOString(),
   });
 });
-
-app.set("port", process.env.PORT || 3000);
+app.use(
+  "/api/v1/users",
+  (_req, res, next) => {
+    if (ready()) return next();
+    res
+      .set("Retry-After", "15")
+      .status(503)
+      .json({
+        message:
+          "MeetUp cannot connect to its database. Please try again shortly.",
+      });
+  },
+  router,
+);
 
 // Last-resort error handler — keeps us from crashing on unhandled rejections
 // and gives the client a structured 500 response.
@@ -44,30 +48,29 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ message: "Internal server error" });
 });
 
-const start = async () => {
-  const mongoUri = process.env.MONGODB_URI;
-  if (!mongoUri) {
-    throw new Error(
-      "MONGODB_URI is not set. Add it to your .env file before starting the server.",
-    );
+async function connectDatabase() {
+  const uri = process.env.MONGODB_URI;
+  if (!uri) {
+    console.error("MONGODB_URI is missing");
+    return;
   }
+  try {
+    await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000 });
+    console.log("MongoDB connected");
+  } catch (error) {
+    // Connection strings and driver messages can contain private data.
+    console.error(
+      "MongoDB unavailable; retrying in 15s",
+      error.name,
+      error.code,
+      error.syscall,
+    );
+    setTimeout(connectDatabase, 15000);
+  }
+}
 
-  const connectionDB = await mongoose.connect(mongoUri);
-  console.log(`MongoDB Connected: ${connectionDB.connection.host}`);
-
-  // Wire up the socket server *after* the http server exists, so the
-  // WebRTC signalling channel shares the same port as the REST API.
-  connectToSocket(server);
-
-  server.listen(app.get("port"), () => {
-    console.log(`Server running on port ${app.get("port")}`);
-  });
-};
-
-start().catch((err) => {
-  console.error(
-    "Failed to start server:",
-    process.env.MONGODB_URI ? err.name : "MONGODB_URI is missing",
-  );
-  process.exit(1);
+connectToSocket(server);
+server.listen(Number(process.env.PORT || 3000), () => {
+  console.log("Server listening on port", server.address().port);
+  connectDatabase();
 });

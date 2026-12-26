@@ -1,37 +1,43 @@
-import { useContext } from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
-import LandingPage from "./pages/landing";
-import Authentication from "./pages/Authentication";
-import VideoMeetComponent from "./pages/VideoMeet";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { useContext, lazy, Suspense } from "react";
+import { AuthContext, AuthProvider } from "./contexts/AuthContext";
+import Landing from "./pages/landing";
+import Auth from "./pages/Authentication";
 import Home from "./pages/home";
 import History from "./pages/history";
 import "./App.css";
-import { AuthContext, AuthProvider } from "./contexts/AuthContext";
-
-function AppRoutes() {
-  const { token, userData } = useContext(AuthContext);
-  const isAuthenticated = Boolean(token || userData?.email || userData?.name);
-
+const Room = lazy(() => import("./pages/VideoMeet"));
+function Pages() {
+  const { token } = useContext(AuthContext);
+  const home = token ? <Home key={token} /> : <Landing />;
   return (
-    <Routes>
-      <Route path="/" element={isAuthenticated ? <Home /> : <LandingPage />} />
-      <Route path="/landing" element={<LandingPage />} />
-      <Route path="/auth" element={<Authentication />} />
-      <Route path="/home" element={<Home />} />
-      <Route path="/history" element={<History />} />
-      <Route path="/:url" element={<VideoMeetComponent />} />
-    </Routes>
+    <Suspense fallback={<main>Opening meeting…</main>}>
+      <Routes>
+        <Route path="/" element={home} />
+        <Route path="/home" element={<Navigate replace to="/" />} />
+        <Route path="/landing" element={<Landing />} />
+        <Route
+          path="/auth"
+          element={token ? <Navigate replace to="/" /> : <Auth />}
+        />
+        <Route
+          path="/history"
+          element={
+            token ? <History key={token} /> : <Navigate replace to="/auth" />
+          }
+        />
+        <Route path="/:url" element={<Room />} />
+        <Route path="*" element={<Navigate replace to="/" />} />
+      </Routes>
+    </Suspense>
   );
 }
-
-function App() {
+export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <AppRoutes />
+        <Pages />
       </AuthProvider>
     </BrowserRouter>
   );
 }
-
-export default App;

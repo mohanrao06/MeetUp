@@ -1,125 +1,35 @@
-# 🎥 MeetUp - Premium Video Conferencing Platform
+# MeetUp
 
-[![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev/)
-[![Vite](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=FFD627)](https://vite.dev/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
-[![Node.js](https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
-[![Express](https://img.shields.io/badge/Express-000000?style=for-the-badge&logo=express&logoColor=white)](https://expressjs.com/)
-[![Socket.io](https://img.shields.io/badge/Socket.io-010101?style=for-the-badge&logo=socketdotio&logoColor=white)](https://socket.io/)
-[![MongoDB](https://img.shields.io/badge/MongoDB-47A248?style=for-the-badge&logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+MeetUp runs small browser video meetings with WebRTC, React, Socket.IO, Express and MongoDB. Hosts can create rooms, copy invites and find rooms in their personal history. Guests join by code or link. Anyone with the link can enter, so share it privately.
 
-MeetUp is a state-of-the-art, secure, and premium video calling application styled like **Google Meet** and **Zoom**. Built with React, Node.js, Socket.io, and WebRTC, it enables users to host high-quality meetings, toggle screen sharing, chat in real-time, and manage their meeting history.
+## Local setup
 
----
+Use Node 22.13 or later and a running MongoDB database. Run `npm ci` in both `backend` and `frontend`.
 
-## 🎥 Video Demonstration
+Create `backend/.env` with these local settings.
 
-> [!NOTE]
-> *This section is reserved for your project video. You can embed your recorded file below.*
-
-<!-- PLACEHOLDER FOR VIDEO DEMO - UNCOMMENT AND EDIT PATH LATER -->
-<!-- <video src="path/to/your/demo_recording.mp4" controls width="100%"></video> -->
-
-https://github.com/mohanrao06/MeetUp/assets/demo_placeholder.mp4 *(Video recording illustrating the green room lobby setup, local video floating bottom-left, responsive participant grids, and real-time chat updates to be uploaded here).*
-
----
-
-## ✨ Features
-
-### 🟢 1. Green Room Lobby (Lobby Setup)
-- **Live Stream Preview:** Adjust camera feeds and check microphone activity in real-time before clicking "Join".
-- **Instant Mute Toggles:** Microphones and cameras can be toggled on/off directly from the preview card.
-- **Meeting Code Check:** Automatic client-side validation check query against the database to confirm room existence before joining.
-- **Guest Access:** Prompts unauthenticated users to enter their preferred name to join without requiring registration.
-
-### 👥 2. Immersive Meeting Rooms
-- **Dark Theme Mode:** Immersive low-glare dark layout (`#090d16`) optimized for screen sharing and long sessions.
-- **Floating Self Video:** Your video feed sits at the bottom-left corner with modern rounded borders and shadow styling.
-- **Dynamic Peer Grid:** Remote participant video feeds scale up and align dynamically based on the number of users present in the call.
-- **Glassmorphic controls:** Floating toolbar at the bottom center with controls for Mic, Camera, Screensharing, Chat, and Call End.
-
-### 💬 3. Real-Time Chat System
-- **In-Call Messaging:** Send instant text messages to all participants in the room.
-- **Badge Indicators:** Unread message counts are calculated and highlighted on the chat icon.
-- **Notification Sound:** Clean sound notification alerts users when messages arrive while the chat sidebar is closed.
-- **Self vs. Peer Separation:** Messages from you and others are styled distinctively in chat bubbles.
-
-### 🔐 4. Authentication & Dashboard
-- **Login/Registration:** Clean flows for starting meetings, generating URLs, and tracking history.
-- **Meeting Dashboard:** Start fresh rooms, join by typing codes, and view stats like "meetings hosted" and "total hours".
-- **Room History:** View a list of your previously hosted/joined meetings, complete with dates, codes, and participant details.
-
----
-
-## 🛠️ Tech Stack & Architecture
-
-### Frontend
-- **Framework:** React + Vite
-- **Styling:** CSS3 variables, Tailwind CSS, Material UI (MUI Icons)
-- **Networking:** Socket.io-client (signaling), Axios (HTTP API Client)
-
-### Backend
-- **Server:** Node.js, Express
-- **Signaling Channel:** Socket.io (handling room membership, SDP, and ICE candidates)
-- **Database:** MongoDB Atlas + Mongoose ORM
-- **Security:** Bcrypt (password hashing), Mongoose unique indexes
-
----
-
-## 🚀 Installation & Local Run
-
-### Prerequisites
-- Node.js installed (v16+)
-- A MongoDB cluster URL (Atlas or local instance)
-
-### 1. Clone & Set Up Backend
-Navigate to the `backend` folder:
-```bash
-cd backend
-npm install
-```
-Create a `.env` file inside the `backend` folder and add your MongoDB database string:
-```env
+```dotenv
+MONGODB_URI=mongodb://127.0.0.1:27017/meetup
 PORT=3000
-MONGODB_URI=your_mongodb_connection_string
-```
-Start the backend server in development mode:
-```bash
-npm run dev
+FRONTEND_URL=http://localhost:5173
 ```
 
-### 2. Set Up Frontend
-Navigate to the `frontend` folder:
-```bash
-cd ../frontend
-npm install
-```
-Start the frontend development server:
-```bash
-npm run dev
-```
-Open your browser to `http://localhost:5173`.
+Create `frontend/.env.local` with `VITE_BACKEND_URL=http://localhost:3000`. Run `npm start` in backend and `npm run dev` in frontend. Open http://localhost:5173.
 
----
+## Google sign-in
 
-## 📁 Repository Structure
-```text
-MeetUp/
-├── backend/            # Express Server & Socket.io Signaler
-│   ├── src/
-│   │   ├── controllers/ # SocketManager & UserController
-│   │   ├── models/      # Mongoose schemas (User, Meeting)
-│   │   ├── routes/      # User history & meeting existence endpoints
-│   │   └── app.js       # Express server initialization
-│   └── .env             # Secrets (Ignored by git)
-│
-├── frontend/           # React + Vite Client
-│   ├── src/
-│   │   ├── components/  # Navbars, sections, and structural layouts
-│   │   ├── contexts/    # AuthContext managing user sessions
-│   │   ├── pages/       # VideoMeet, Dashboard, Auth & Landing views
-│   │   └── styles/      # VideoMeet.css overrides
-│   └── vite.config.js
-│
-└── .gitignore          # Root-level ignore mapping
-```
+Create a Web application OAuth client in Google Cloud. Add the exact frontend origins including the development port and production HTTPS domain to Authorized JavaScript origins. Configure the consent screen and test users if needed.
+
+Set `GOOGLE_CLIENT_ID` in the backend and `VITE_GOOGLE_CLIENT_ID` in the frontend to the same public client ID ending in `.apps.googleusercontent.com`. Restart both services and rebuild the deployed frontend. No client secret is needed. The button stays hidden without a frontend ID. The server verifies Google ID tokens. Existing password accounts must keep using their original sign-in method.
+
+## Verification
+
+Run `npm test` in backend, then `npm run lint` and `npm run build` in frontend.
+
+For the two-browser regression test, install Chrome, put mongod on PATH and run `npm install --prefix tests --no-save playwright-core` followed by `node tests/call.mjs` at the repository root. The test uses a separate local database, a simulated camera and microphone, and ports 27942, 3198 and 5198. It checks that audio and video appear in one remote tile per person before and after rejoining.
+
+## Deployment notes
+
+Use HTTPS for both origins and forward Socket.IO traffic including WebSocket upgrades. Set the deployed URLs before building. Run one backend instance because chat and room membership are held in memory. The last 100 messages remain available until the last participant leaves. History contains one entry per account and room. Sessions expire after seven days and signing in again replaces the previous session.
+
+Calls currently use STUN. Some restrictive networks need a TURN relay. Test real devices and networks before public rollout. Use rate limiting at the reverse proxy and keep MongoDB credentials private.

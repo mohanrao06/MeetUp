@@ -1,172 +1,139 @@
-import { User } from "../models/User.model.js";
-import httpStatus from "http-status";
+import { OAuth2Client } from "google-auth-library";
 import bcrypt from "bcrypt";
-import crypto from "crypto";
-import { Meeting } from "../models/meeting.model.js";
+import { randomBytes } from "node:crypto";
+import { User } from "../models/User.model.js";
+import {
+  getMeetingHistory,
+  saveMeetingActivity,
+  meetingExists as exists,
+} from "../services/meeting.service.js";
+import { presentMeeting } from "../presenters/meeting.presenter.js";
 
-const formatMeeting = (meeting) => ({
-    meeting_code: meeting.meetingCode,
-    meeting_title: meeting.meetingTitle,
-    created_by_name: meeting.createdByName,
-    created_by_email: meeting.createdByEmail,
-    active_members: meeting.activeMembers ?? 0,
-    attendees_count: meeting.attendeesCount ?? 0,
-    created_at: meeting.date,
-    last_joined_at: meeting.lastJoinedAt ?? null,
-});
+const google = new OAuth2Client();
+const clean = (value) => (typeof value === "string" ? value.trim() : "");
+const conflict = (res) =>
+  res
+    .status(409)
+    .json({
+      message: "Email already registered. Use your original sign-in method.",
+    });
 
-//login
-const login=async(req,res)=>{
-    const {email,password}=req.body;
-    if(!email || !password){
-        return res.status(400).json({message:"Pls eneter..."})
-    }
-    try {
-        const user =  await User.findOne({email});
-        if(!user){
-            return res.status(httpStatus.NOT_FOUND).json({message:"User Not Found"});
-        }
-        const isMatch = await bcrypt.compare(password, user.password);
-        if(isMatch){
-            let token = crypto.randomBytes(20).toString("hex");
-            user.token=token;
-            await user.save();
-            return res.status(httpStatus.OK).json({
-                token,
-                user: {
-                    name: user.name,
-                    email: user.email,
-                },
-            })
-        }else{
-            return res.status(httpStatus.UNAUTHORIZED).json({message:"invalid UserName or password"})
-        }
-        
-    } catch (e) {
-        return res.status(500).json({message:`Somthing went wrong ${e}`})
-    }
+async function session(user, res) {
+  user.token = randomBytes(32).toString("hex");
+  user.expiresAt = new Date(Date.now() + 604800000);
+  try {
+    await user.save();
+  } catch (error) {
+    if (error.code === 11000) return conflict(res);
+    throw error;
+  }
+  res.json({ token: user.token, user: { name: user.name, email: user.email } });
 }
 
-
-const addToActivity = async (req, res) => {
-    try {
-        const user = req.user;
-
-        const meetingCode = req.body?.meeting_code || req.body?.meetingCode || req.body?.code;
-        if (!meetingCode) {
-            return res.status(httpStatus.BAD_REQUEST).json({ message: "meeting_code is required" });
-        }
-
-        const existingRoom = await Meeting.findOne({ meetingCode });
-        const meetingTitle = req.body?.meeting_title || req.body?.meetingTitle || existingRoom?.meetingTitle || meetingCode;
-        const createdByName = existingRoom?.createdByName || user.name;
-        const createdByEmail = existingRoom?.createdByEmail || user.email;
-        const activeMembers = existingRoom?.activeMembers ?? 0;
-        const attendeesCount = existingRoom?.attendeesCount ?? 0;
-
-        const meeting = await Meeting.findOneAndUpdate(
-            { user_id: user._id, meetingCode },
-            {
-                $set: {
-                    meetingTitle,
-                    createdByName,
-                    createdByEmail,
-                    activeMembers,
-                    attendeesCount,
-                    lastJoinedAt: new Date(),
-                },
-                $setOnInsert: {
-                    user_id: user._id,
-                    meetingCode,
-                    date: new Date(),
-                },
-            },
-            { upsert: true, new: true }
-        );
-
-        return res.status(httpStatus.OK).json({
-            message: "Meeting saved",
-            meeting: formatMeeting(meeting),
-        });
-    } catch (e) {
-        return res.status(httpStatus.INTERNAL_SERVER_ERROR).json({ message: `Something went wrong ${e.message || e}` });
-    }
-};
-
-const getAllActivity = async (req, res) => {
-    try {
-        const user = req.user;
-
-        const meetings = await Meeting.find({ user_id: user._id }).sort({ date: -1 });
-        return res.status(httpStatus.OK).json({
-            meetings: meetings.map(formatMeeting),
-        });
-    } catch (e) {
-        return res.status(httpStatus.INTERNAL_SERVER_ERROR).json({ message: `Something went wrong ${e.message || e}` });
-    }
-};
-
-const meetingExists = async (req, res) => {
-    try {
-        const meetingCode = req.params?.code;
-        if (!meetingCode) {
-            return res.status(httpStatus.BAD_REQUEST).json({ message: "Meeting code is required" });
-        }
-
-        const exists = await Meeting.exists({ meetingCode });
-        return res.status(httpStatus.OK).json({ exists: Boolean(exists) });
-    } catch (e) {
-        return res.status(httpStatus.INTERNAL_SERVER_ERROR).json({ message: `Something went wrong ${e.message || e}` });
-    }
-};
-
-const meetingDetails = async (req, res) => {
-    try {
-        const meetingCode = req.params?.code;
-        if (!meetingCode) {
-            return res.status(httpStatus.BAD_REQUEST).json({ message: "Meeting code is required" });
-        }
-
-        const meeting = await Meeting.findOne({ meetingCode });
-        if (!meeting) {
-            return res.status(httpStatus.NOT_FOUND).json({ message: "Meeting not found" });
-        }
-
-        return res.status(httpStatus.OK).json({ meeting: formatMeeting(meeting) });
-    } catch (e) {
-        return res.status(httpStatus.INTERNAL_SERVER_ERROR).json({ message: `Something went wrong ${e.message || e}` });
-    }
-};
-
-
-
-
-// register
-const register = async(req,res)=>{
-    if (!req.body) {
-        return res.status(httpStatus.BAD_REQUEST).json({message:"Request body is missing. Send JSON with name, email, and password."});
-    }
-    const {name,email,password}=req.body;
-
-    try{
-        const existingUser = await User.findOne({email});
-        if(existingUser){
-            return res.status(httpStatus.FOUND).json({message:"User already exists"})
-        }
-
-        const hashedPassword = await bcrypt.hash(password,10);
-        const newUser= new User({
-            name:name,
-            email:email,
-            password:hashedPassword,
-        })
-
-        await newUser.save();
-
-        res.status(httpStatus.CREATED).json({message:"User regisstred.."})
-    }catch(e){
-        res.json({message:`Somthing went wrong ${e}`})
-    }
+export async function register(req, res) {
+  const { email, password, name } = req.body ?? {};
+  if (
+    !clean(name) ||
+    clean(name).length > 80 ||
+    !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(clean(email)) ||
+    typeof password !== "string" ||
+    password.length < 8 ||
+    Buffer.byteLength(password) > 72
+  )
+    return res
+      .status(400)
+      .json({
+        message:
+          "Enter a name, valid email and password of 8 or more characters (max 72 bytes).",
+      });
+  const address = clean(email).toLowerCase();
+  if (
+    await User.exists({ email: address }).collation({
+      locale: "en",
+      strength: 2,
+    })
+  )
+    return conflict(res);
+  try {
+    await User.create({
+      name: clean(name),
+      email: address,
+      password: await bcrypt.hash(password, 12),
+    });
+    res.status(201).json({ message: "Account created" });
+  } catch (error) {
+    if (error.code === 11000) return conflict(res);
+    throw error;
+  }
 }
 
-export { register, login, addToActivity, getAllActivity, meetingExists, meetingDetails };
+export async function login(req, res) {
+  const { email, password } = req.body ?? {};
+  if (!clean(email) || typeof password !== "string" || !password)
+    return res.status(400).json({ message: "Enter your email and password." });
+  const user =
+    (await User.findOne({ email: clean(email) })) ??
+    (await User.findOne({ email: clean(email) }).collation({
+      locale: "en",
+      strength: 2,
+    }));
+  if (!user?.password || !(await bcrypt.compare(password, user.password)))
+    return res.status(401).json({ message: "Incorrect email or password." });
+  return session(user, res);
+}
+
+export async function googleLogin(req, res) {
+  const audience = process.env.GOOGLE_CLIENT_ID;
+  if (!audience)
+    return res
+      .status(503)
+      .json({ message: "Google sign-in is not configured." });
+  let profile;
+  try {
+    const ticket = await google.verifyIdToken({
+      idToken: clean(req.body?.credential),
+      audience,
+    });
+    profile = ticket.getPayload();
+  } catch {
+    return res
+      .status(401)
+      .json({ message: "Google sign-in failed. Please retry." });
+  }
+  if (!profile?.sub || !profile.email || profile.email_verified !== true)
+    return res
+      .status(401)
+      .json({ message: "A verified Google email is required." });
+  let user = await User.findOne({ googleId: profile.sub });
+  if (!user) {
+    const email = profile.email.toLowerCase();
+    if (await User.exists({ email }).collation({ locale: "en", strength: 2 }))
+      return conflict(res);
+    user = new User({
+      email,
+      name: profile.name || email,
+      googleId: profile.sub,
+    });
+  }
+  return session(user, res);
+}
+
+export async function addToActivity(req, res) {
+  const meeting = await saveMeetingActivity(req.user, req.body ?? {});
+  res.json({ meeting: presentMeeting(meeting) });
+}
+export async function getAllActivity(req, res) {
+  res.json({
+    meetings: (await getMeetingHistory(req.user._id)).map(presentMeeting),
+  });
+}
+export async function meetingExists(req, res) {
+  res.json({ exists: await exists(req.params.code) });
+}
+export async function logout(req, res) {
+  await User.updateOne(
+    { _id: req.user._id, token: req.token },
+    { $unset: { token: 1, expiresAt: 1 } },
+  );
+  res.sendStatus(204);
+}
